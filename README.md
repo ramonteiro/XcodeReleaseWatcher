@@ -2,6 +2,8 @@
 
 A lightweight macOS menu bar app that keeps an eye on [xcodereleases.com](https://xcodereleases.com) and shows the latest Xcode release right in your menu bar — e.g. `27.0 B3`.
 
+![Xcode Release Watcher in the macOS menu bar](screenshot.png)
+
 ## Features
 
 - **Menu bar label** with the latest version and release stage (`27.0 B3`, `26.6 RC1`, `26.6`)
