@@ -1,7 +1,37 @@
 # macOS
 .DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
 
-# Xcode
+# Xcode user state
 xcuserdata/
-DerivedData/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# Xcode build artifacts
 build/
+DerivedData/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Playgrounds
+timeline.xctimeline
+playground.xcworkspace
+
+# Profiling
+*.xcresult
+
+# Fastlane (if ever added)
+fastlane/report.xml
+fastlane/screenshots/**/*.png
+fastlane/test_output
