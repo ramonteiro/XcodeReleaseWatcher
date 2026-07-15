@@ -148,6 +148,65 @@ struct ReleaseWatcherViewModelTests {
         #expect(second.fetchFrequency == .daily)
     }
 
+    // MARK: Label format
+
+    @Test func labelFormatDefaultsToCompact() {
+        #expect(makeViewModel().labelFormat == .compact)
+    }
+
+    @Test func labelFormatPersistsAcrossInstances() {
+        let defaults = makeDefaults()
+        let first = makeViewModel(defaults: defaults)
+        first.labelFormat = .prefixedFullDate
+
+        let second = makeViewModel(defaults: defaults)
+        #expect(second.labelFormat == .prefixedFullDate)
+    }
+
+    @Test func menuBarLabelFollowsSelectedFormat() async throws {
+        let release = try Fixtures.release(Fixtures.beta)
+        let viewModel = makeViewModel(fetcher: StubFetcher(result: .success(release)))
+        await viewModel.refresh()
+
+        viewModel.labelFormat = .full
+        #expect(viewModel.menuBarLabel == "27.0 Beta 3")
+
+        viewModel.labelFormat = .prefixedCompact
+        #expect(viewModel.menuBarLabel == "Xcode 27.0 B3")
+
+        viewModel.labelFormat = .iconOnly
+        #expect(viewModel.menuBarLabel == nil)
+    }
+
+    @Test func showsIconFollowsFormatAndOutdatedState() async throws {
+        let release = try Fixtures.release(Fixtures.beta) // latest 27.0
+
+        // Prefixed format, up to date: no icon.
+        let upToDate = makeViewModel(
+            fetcher: StubFetcher(result: .success(release)),
+            installedVersion: "27.0"
+        )
+        await upToDate.refresh()
+        upToDate.labelFormat = .prefixedCompact
+        #expect(!upToDate.showsIcon)
+
+        // Prefixed format, outdated: icon returns.
+        let outdated = makeViewModel(
+            fetcher: StubFetcher(result: .success(release)),
+            installedVersion: "26.4.1"
+        )
+        await outdated.refresh()
+        outdated.labelFormat = .prefixedCompact
+        #expect(outdated.showsIcon)
+
+        // Icon-bearing format, up to date: icon stays.
+        upToDate.labelFormat = .compact
+        #expect(upToDate.showsIcon)
+
+        // Before the first fetch the icon is always shown.
+        #expect(makeViewModel().showsIcon)
+    }
+
     // MARK: Launch at login
 
     @Test func launchAtLoginReflectsServiceState() {

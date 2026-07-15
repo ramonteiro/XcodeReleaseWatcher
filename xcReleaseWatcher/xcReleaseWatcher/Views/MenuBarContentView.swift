@@ -46,6 +46,12 @@ struct MenuBarContentView: View {
             }
         }
 
+        Picker("Label Format", selection: $viewModel.labelFormat) {
+            ForEach(MenuBarLabelFormat.allCases, id: \.self) { format in
+                Text(format.exampleName(for: viewModel.latest)).tag(format)
+            }
+        }
+
         Toggle("Start at Login", isOn: $viewModel.launchAtLogin)
 
         Divider()

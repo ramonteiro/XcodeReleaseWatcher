@@ -15,6 +15,7 @@ Opening the menu gives you the details and actions:
 - **Release info** — release date, required macOS version, and your installed version, flagged with "update available" when it's behind
 - **Download** — jumps to Apple's More Downloads page pre-searched for that exact release, so it's one click from sign-in to `.xip`
 - **Refresh Now** and a **Fetch Frequency** of every hour, every 6 hours, or daily (remembered across launches)
+- **Label Format** — pick how the menu bar reads: `27.0 B3`, `27.0 Beta 3`, `Xcode 27.0 B3`, `Xcode 27.0 Beta 3 (6 Jul 26)`, or icon only
 - **Start at Login** to keep the watcher running
 
 ## How it works

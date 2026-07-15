@@ -15,12 +15,16 @@ struct xcReleaseWatcherApp: App {
         MenuBarExtra {
             MenuBarContentView(viewModel: viewModel)
         } label: {
-            if viewModel.installedIsOutdated {
-                Image("hammerClock")
-            } else {
-                Image(systemName: "hammer")
+            if viewModel.showsIcon {
+                if viewModel.installedIsOutdated {
+                    Image("hammerClock")
+                } else {
+                    Image(systemName: "hammer")
+                }
             }
-            Text(viewModel.menuBarLabel)
+            if let label = viewModel.menuBarLabel {
+                Text(label)
+            }
         }
         .menuBarExtraStyle(.menu)
     }

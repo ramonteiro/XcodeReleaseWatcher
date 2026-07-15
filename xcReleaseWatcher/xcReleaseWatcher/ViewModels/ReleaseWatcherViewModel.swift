@@ -12,6 +12,7 @@ import Observation
 @MainActor
 final class ReleaseWatcherViewModel {
     private static let fetchFrequencyKey = "fetchFrequency"
+    private static let labelFormatKey = "menuBarLabelFormat"
 
     private(set) var latest: XcodeRelease?
     private(set) var lastError: String?
@@ -24,6 +25,13 @@ final class ReleaseWatcherViewModel {
             guard fetchFrequency != oldValue else { return }
             defaults.set(fetchFrequency.rawValue, forKey: Self.fetchFrequencyKey)
             startRefreshLoop(fetchImmediately: false)
+        }
+    }
+
+    var labelFormat: MenuBarLabelFormat {
+        didSet {
+            guard labelFormat != oldValue else { return }
+            defaults.set(labelFormat.rawValue, forKey: Self.labelFormatKey)
         }
     }
 
@@ -61,6 +69,8 @@ final class ReleaseWatcherViewModel {
         installedVersion = installedXcode.installedVersion
         fetchFrequency = userDefaults.string(forKey: Self.fetchFrequencyKey)
             .flatMap(FetchFrequency.init(rawValue:)) ?? .sixHours
+        labelFormat = userDefaults.string(forKey: Self.labelFormatKey)
+            .flatMap(MenuBarLabelFormat.init(rawValue:)) ?? .compact
         launchAtLogin = loginItems.isEnabled
         if startsRefreshLoop {
             startRefreshLoop(fetchImmediately: true)
@@ -71,11 +81,18 @@ final class ReleaseWatcherViewModel {
         refreshTask?.cancel()
     }
 
-    var menuBarLabel: String {
+    var menuBarLabel: String? {
         if let latest {
-            return latest.compactLabel
+            return labelFormat.text(for: latest)
         }
         return lastError == nil ? "Xcode …" : "Xcode ⚠︎"
+    }
+
+    /// The icon is dropped only by formats that spell out "Xcode" — and even
+    /// then it returns while an update is available, so the outdated signal
+    /// is never lost.
+    var showsIcon: Bool {
+        latest == nil || labelFormat.alwaysShowsIcon || installedIsOutdated
     }
 
     /// True when an Xcode is installed and its version is lower than the latest release's.
