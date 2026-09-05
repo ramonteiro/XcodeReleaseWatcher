@@ -6,11 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXFileReference section */
-		41A90EED3007D9AF00F616E7 /* xcReleaseWatcher.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = xcReleaseWatcher.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		41A90F013007D9AF00F616E7 /* xcReleaseWatcherTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = xcReleaseWatcherTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-/* End PBXFileReference section */
-
 /* Begin PBXContainerItemProxy section */
 		41A90F073007D9AF00F616E7 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -20,6 +15,11 @@
 			remoteInfo = xcReleaseWatcher;
 		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		41A90EED3007D9AF00F616E7 /* xcReleaseWatcher.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = xcReleaseWatcher.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		41A90F013007D9AF00F616E7 /* xcReleaseWatcherTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = xcReleaseWatcherTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		41A90EEF3007D9AF00F616E7 /* xcReleaseWatcher */ = {
@@ -120,14 +120,6 @@
 		};
 /* End PBXNativeTarget section */
 
-/* Begin PBXTargetDependency section */
-		41A90F083007D9AF00F616E7 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 41A90EEC3007D9AF00F616E7 /* xcReleaseWatcher */;
-			targetProxy = 41A90F073007D9AF00F616E7 /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
-
 /* Begin PBXProject section */
 		41A90EE53007D9AF00F616E7 /* Project object */ = {
 			isa = PBXProject;
@@ -198,6 +190,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		41A90F083007D9AF00F616E7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 41A90EEC3007D9AF00F616E7 /* xcReleaseWatcher */;
+			targetProxy = 41A90F073007D9AF00F616E7 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		41A90EF63007D9B100F616E7 /* Debug */ = {
@@ -335,6 +335,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = xcWatcher;
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -369,6 +370,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = xcWatcher;
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (

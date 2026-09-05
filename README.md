@@ -41,10 +41,37 @@ xcodebuild -scheme xcReleaseWatcher build
 
 Or open `xcReleaseWatcher.xcodeproj` in Xcode and run.
 
+Builds go to Xcode's default DerivedData location. Leave it that way — don't switch the
+project to a relative build location, and never run the app day-to-day out of a build
+directory. The app bundle doubles as the test target's `TEST_HOST`, so any build, test run,
+or clean rewrites it; macOS kills a running app whose bundle is replaced, silently and
+without a crash report.
+
 ## Testing
 
 ```sh
 xcodebuild -scheme xcReleaseWatcher test
+```
+
+## Releasing
+
+Once your changes are committed and pushed:
+
+```sh
+./scripts/release.sh 1.1   # bump the marketing version to 1.1 and tag v1.1
+./scripts/release.sh       # reinstall the current version, build number only
+```
+
+The script refuses to run on a dirty tree or off `main`, bumps the build number, runs the
+tests, builds Release into `~/Library/Caches` — outside the repo — signed with your Developer
+ID and a secure timestamp, then swaps `/Applications/xcReleaseWatcher.app` and relaunches it.
+It verifies the signature and that the login item still points at `/Applications` before
+committing the bump. Settings survive the swap; the bundle identifier doesn't change.
+
+It doesn't push, so finish with:
+
+```sh
+git push --follow-tags
 ```
 
 ## Project structure
