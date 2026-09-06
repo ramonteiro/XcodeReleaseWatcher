@@ -35,3 +35,24 @@ playground.xcworkspace
 fastlane/report.xml
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Signing material and secrets — this repo is public, none of this belongs in it
+*.p12
+*.pem
+*.key
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.p8
+.env
+.env.*
+
+# Archives (carry dSYMs and signing info)
+*.xcarchive
+
+# Local tooling / agent config, deliberately unpublished
+CLAUDE.md
+AGENTS.md
+.claude/
+.xcodebuildmcp/
