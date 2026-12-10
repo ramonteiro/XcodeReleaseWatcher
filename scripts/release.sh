@@ -9,7 +9,7 @@
 # directory is what made it die silently: rebuilding deletes the bundle out
 # from under the running process and macOS kills it without a crash report.
 #
-# Env overrides: SIGN_ID, ALLOW_BRANCH=1
+# Env overrides: SIGN_ID, ALLOW_BRANCH=1, NOTARY_PROFILE
 
 set -euo pipefail
 
@@ -126,6 +126,29 @@ BUILT="$DD/Build/Products/Release/xcReleaseWatcher.app"
 [[ -d "$BUILT" ]] || die_with_log "Build reported success but $BUILT is missing."
 ok "Developer ID, timestamped"
 
+# `xcodebuild build` always injects com.apple.security.get-task-allow — only
+# `archive`/export strips it. A Developer ID app carrying that debug entitlement
+# cannot be notarized, so dump the entitlements, drop the one key, and re-sign.
+step "stripping debug entitlement"
+ENT="$(mktemp -t xcrw-ent).plist"
+codesign -d --entitlements "$ENT" --xml "$BUILT" 2>/dev/null \
+    || die "Could not read the entitlements of the built app."
+if /usr/libexec/PlistBuddy -c "Print :com.apple.security.get-task-allow" "$ENT" >/dev/null 2>&1; then
+    /usr/libexec/PlistBuddy -c "Delete :com.apple.security.get-task-allow" "$ENT" >/dev/null
+    codesign --force --sign "$SIGN_ID" --options runtime --timestamp \
+        --entitlements "$ENT" "$BUILT" >"$LOG" 2>&1 \
+        || die_with_log "Re-signing without the debug entitlement failed."
+    # Not `grep … && die`: under `set -e` the no-match exit status of that
+    # compound would abort the script on the success path.
+    if codesign -d --entitlements - --xml "$BUILT" 2>/dev/null | grep -q "get-task-allow"; then
+        die "get-task-allow survived the re-sign."
+    fi
+    ok "removed"
+else
+    ok "absent"
+fi
+rm -f "$ENT"
+
 # The build succeeded, so the bump is worth keeping from here on.
 trap 'rm -f "$LOG"' EXIT
 
@@ -172,20 +195,66 @@ grep -q "^Timestamp=" <<<"$SIG_INFO" \
     || die "Signature has no secure timestamp; it will stop verifying when the certificate expires."
 ok "valid"
 
-# The regression check for the bug this script exists to prevent: the login
-# item must point at /Applications, never at a build directory. SMAppService
-# rewrites this record itself on launch, so this normally just confirms.
-step "verifying login item"
-BTM_URL="$(sfltool dumpbtm 2>/dev/null \
-    | awk -v id="$BUNDLE_ID" '/URL: /{u=$2} /Bundle Identifier: /{if ($3 == id) print u}' \
-    | tail -1)"
-if [[ -z "$BTM_URL" ]]; then
-    ok "not registered (enable Start at Login in the menu)"
-elif [[ "$BTM_URL" == "file://$INSTALLED/" ]]; then
-    ok "$BTM_URL"
+# ------------------------------------------------------------- notarize ----
+# Off by default: it needs network and a `notarytool store-credentials` keychain
+# profile. No credentials ever live in the repo — export the profile name:
+#
+#   NOTARY_PROFILE=xcrw-notary ./scripts/release.sh
+#
+step "notarizing"
+if [[ -z "${NOTARY_PROFILE:-}" ]]; then
+    ok "skipped (set NOTARY_PROFILE to notarize)"
 else
-    die "Login item points at $BTM_URL, not $INSTALLED.
+    ZIP="$(mktemp -d)/xcReleaseWatcher.zip"
+    ditto -c -k --keepParent "$INSTALLED" "$ZIP" >"$LOG" 2>&1 \
+        || die_with_log "Could not zip the app for notarization."
+    xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait >"$LOG" 2>&1 \
+        || die_with_log "Notarization failed. Inspect with: xcrun notarytool log <id> --keychain-profile $NOTARY_PROFILE"
+    grep -q "status: Accepted" "$LOG" \
+        || die_with_log "Notarization did not come back Accepted."
+    rm -rf "$(dirname "$ZIP")"
+    xcrun stapler staple "$INSTALLED" >"$LOG" 2>&1 \
+        || die_with_log "Could not staple the notarization ticket."
+    ASSESS="$(spctl -a -vvv -t exec "$INSTALLED" 2>&1)"
+    grep -q "accepted" <<<"$ASSESS" \
+        || die "Gatekeeper still rejects the app after notarization:
+$(sed 's/^/  /' <<<"$ASSESS")"
+    ok "accepted and stapled"
+fi
+
+# The regression check for the bug this script exists to prevent: the login
+# item must point at /Applications, never at a build directory, and it must
+# actually be allowed to run. The app re-registers itself on every launch, so
+# this normally just confirms the repair already happened.
+step "verifying login item"
+BTM_RECORDS="$(sfltool dumpbtm 2>/dev/null | awk -v id="$BUNDLE_ID" '
+    /^ #[0-9]+:/         { url = ""; disp = "" }
+    /Disposition: /      { sub(/^ *Disposition: /, ""); disp = $0 }
+    /URL: /              { url = $2 }
+    /Bundle Identifier: / { if ($3 == id) print url "\t" disp }
+')"
+RECORD_COUNT="$(grep -c . <<<"${BTM_RECORDS:-}" || true)"
+if [[ -z "$BTM_RECORDS" ]]; then
+    ok "not registered (enable Start at Login in the menu)"
+else
+    if (( RECORD_COUNT > 1 )); then
+        die "$RECORD_COUNT login item records for $BUNDLE_ID; macOS may honour none of them:
+$(sed 's/^/  /' <<<"$BTM_RECORDS")
+Toggle Start at Login off and on from the menu to collapse them."
+    fi
+    BTM_URL="${BTM_RECORDS%%$'\t'*}"
+    BTM_DISPOSITION="${BTM_RECORDS#*$'\t'}"
+    [[ "$BTM_URL" == "file://$INSTALLED/" ]] \
+        || die "Login item points at $BTM_URL, not $INSTALLED.
 Toggle Start at Login off and on from the menu to re-register it."
+    # A record that is present but disabled or disallowed is exactly the
+    # "listed in System Settings, launches nothing" failure.
+    [[ "$BTM_DISPOSITION" == *enabled* && "$BTM_DISPOSITION" == *allowed* \
+       && "$BTM_DISPOSITION" != *disallowed* ]] \
+        || die "Login item is registered but not runnable: $BTM_DISPOSITION
+Allow it in System Settings ▸ General ▸ Login Items."
+    ok "$BTM_DISPOSITION"
+    printf '  %-30s \e[32m%s\e[0m\n' "" "$BTM_URL"
 fi
 
 # ---------------------------------------------------------------- commit ----

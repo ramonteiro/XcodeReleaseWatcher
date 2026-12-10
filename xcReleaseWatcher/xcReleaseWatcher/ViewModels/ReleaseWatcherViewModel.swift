@@ -13,6 +13,7 @@ import Observation
 final class ReleaseWatcherViewModel {
     private static let fetchFrequencyKey = "fetchFrequency"
     private static let labelFormatKey = "menuBarLabelFormat"
+    private static let launchAtLoginKey = "launchAtLogin"
 
     private(set) var latest: XcodeRelease?
     private(set) var lastError: String?
@@ -35,11 +36,16 @@ final class ReleaseWatcherViewModel {
         }
     }
 
+    /// The user's intent, persisted separately from the system state: macOS can
+    /// drop or disable the login item behind our back, and the stored intent is
+    /// what lets `reconcileLoginItem()` notice and repair that.
     var launchAtLogin: Bool {
         didSet {
             guard launchAtLogin != oldValue, !isRevertingLaunchAtLogin else { return }
             do {
                 try loginItems.setEnabled(launchAtLogin)
+                defaults.set(launchAtLogin, forKey: Self.launchAtLoginKey)
+                loginItemNeedsApproval = launchAtLogin && loginItems.state == .requiresApproval
             } catch {
                 lastError = error.localizedDescription
                 isRevertingLaunchAtLogin = true
@@ -48,6 +54,10 @@ final class ReleaseWatcherViewModel {
             }
         }
     }
+
+    /// True when the login item is registered but switched off in System Settings,
+    /// which is the one case the user has to fix themselves.
+    private(set) var loginItemNeedsApproval = false
 
     @ObservationIgnored private var isRevertingLaunchAtLogin = false
 
@@ -61,7 +71,8 @@ final class ReleaseWatcherViewModel {
         installedXcode: any InstalledXcodeProviding = InstalledXcodeInspector(),
         loginItems: any LoginItemManaging = LoginItemService(),
         userDefaults: UserDefaults = .standard,
-        startsRefreshLoop: Bool = true
+        startsRefreshLoop: Bool = true,
+        reconcilesLoginItem: Bool = true
     ) {
         self.fetcher = fetcher
         self.loginItems = loginItems
@@ -71,7 +82,11 @@ final class ReleaseWatcherViewModel {
             .flatMap(FetchFrequency.init(rawValue:)) ?? .sixHours
         labelFormat = userDefaults.string(forKey: Self.labelFormatKey)
             .flatMap(MenuBarLabelFormat.init(rawValue:)) ?? .compact
-        launchAtLogin = loginItems.isEnabled
+        launchAtLogin = userDefaults.object(forKey: Self.launchAtLoginKey) as? Bool
+            ?? (loginItems.state == .enabled)
+        if reconcilesLoginItem {
+            reconcileLoginItem()
+        }
         if startsRefreshLoop {
             startRefreshLoop(fetchImmediately: true)
         }
@@ -79,6 +94,34 @@ final class ReleaseWatcherViewModel {
 
     deinit {
         refreshTask?.cancel()
+    }
+
+    /// Re-asserts the login item on every launch.
+    ///
+    /// `register()` is only ever called when the toggle flips, so a record that
+    /// went stale — the bundle was replaced at the same path, or was registered
+    /// from a build directory that no longer exists — would otherwise stay broken
+    /// forever while System Settings keeps listing the app. Registering again
+    /// rewrites the record against the bundle we are actually running from.
+    private func reconcileLoginItem() {
+        guard launchAtLogin else {
+            loginItemNeedsApproval = false
+            return
+        }
+        // Never rewrite the record from a build directory — that is how it ends
+        // up pointing at a bundle that no longer exists.
+        guard loginItems.isInstalledCopy else { return }
+        switch loginItems.state {
+        case .requiresApproval:
+            loginItemNeedsApproval = true
+        case .enabled, .notRegistered, .notFound:
+            loginItemNeedsApproval = false
+            do {
+                try loginItems.setEnabled(true)
+            } catch {
+                lastError = error.localizedDescription
+            }
+        }
     }
 
     var menuBarLabel: String? {

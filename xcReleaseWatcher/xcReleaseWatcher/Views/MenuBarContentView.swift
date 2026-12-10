@@ -10,6 +10,9 @@ struct MenuBarContentView: View {
     @Bindable var viewModel: ReleaseWatcherViewModel
     @Environment(\.openURL) private var openURL
 
+    private static let loginItemsSettingsURL =
+        URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
+
     var body: some View {
         if let latest = viewModel.latest {
             Text("Released \(latest.formattedDate)")
@@ -53,6 +56,12 @@ struct MenuBarContentView: View {
         }
 
         Toggle("Start at Login", isOn: $viewModel.launchAtLogin)
+
+        if viewModel.loginItemNeedsApproval, let url = Self.loginItemsSettingsURL {
+            Button("Allow in System Settings…") {
+                openURL(url)
+            }
+        }
 
         Divider()
 

@@ -26,14 +26,19 @@ private struct StubInstalledXcode: InstalledXcodeProviding {
 }
 
 private final class SpyLoginItems: LoginItemManaging {
-    var isEnabled = false
+    var state: LoginItemState = .notRegistered
+    var isInstalledCopy = true
     var errorToThrow: Error?
     private(set) var receivedValues: [Bool] = []
+
+    init(state: LoginItemState = .notRegistered) {
+        self.state = state
+    }
 
     func setEnabled(_ enabled: Bool) throws {
         receivedValues.append(enabled)
         if let errorToThrow { throw errorToThrow }
-        isEnabled = enabled
+        state = enabled ? .enabled : .notRegistered
     }
 }
 
@@ -56,14 +61,16 @@ struct ReleaseWatcherViewModelTests {
         fetcher: StubFetcher = StubFetcher(result: .failure(TestError())),
         installedVersion: String? = nil,
         loginItems: SpyLoginItems = SpyLoginItems(),
-        defaults: UserDefaults? = nil
+        defaults: UserDefaults? = nil,
+        reconcilesLoginItem: Bool = false
     ) -> ReleaseWatcherViewModel {
         ReleaseWatcherViewModel(
             fetcher: fetcher,
             installedXcode: StubInstalledXcode(installedVersion: installedVersion),
             loginItems: loginItems,
             userDefaults: defaults ?? makeDefaults(),
-            startsRefreshLoop: false
+            startsRefreshLoop: false,
+            reconcilesLoginItem: reconcilesLoginItem
         )
     }
 
@@ -209,11 +216,120 @@ struct ReleaseWatcherViewModelTests {
 
     // MARK: Launch at login
 
-    @Test func launchAtLoginReflectsServiceState() {
-        let loginItems = SpyLoginItems()
-        loginItems.isEnabled = true
-        #expect(makeViewModel(loginItems: loginItems).launchAtLogin)
+    @Test func launchAtLoginReflectsServiceStateWhenNoIntentIsStored() {
+        #expect(makeViewModel(loginItems: SpyLoginItems(state: .enabled)).launchAtLogin)
         #expect(!makeViewModel().launchAtLogin)
+    }
+
+    @Test func storedIntentWinsOverServiceState() {
+        let defaults = makeDefaults()
+        defaults.set(true, forKey: "launchAtLogin")
+
+        // macOS dropped the registration; the toggle still shows the user's intent.
+        let viewModel = makeViewModel(loginItems: SpyLoginItems(), defaults: defaults)
+
+        #expect(viewModel.launchAtLogin)
+    }
+
+    @Test func togglingPersistsIntent() {
+        let defaults = makeDefaults()
+        let viewModel = makeViewModel(defaults: defaults)
+
+        viewModel.launchAtLogin = true
+        #expect(defaults.object(forKey: "launchAtLogin") as? Bool == true)
+
+        viewModel.launchAtLogin = false
+        #expect(defaults.object(forKey: "launchAtLogin") as? Bool == false)
+    }
+
+    // MARK: Login item reconciliation
+
+    @Test func launchRegistersAgainWhenAlreadyEnabled() {
+        let defaults = makeDefaults()
+        defaults.set(true, forKey: "launchAtLogin")
+        let loginItems = SpyLoginItems(state: .enabled)
+
+        let viewModel = makeViewModel(
+            loginItems: loginItems,
+            defaults: defaults,
+            reconcilesLoginItem: true
+        )
+
+        // The re-register is the repair for a record left pointing at a bundle
+        // that release.sh has since deleted and re-copied.
+        #expect(loginItems.receivedValues == [true])
+        #expect(viewModel.launchAtLogin)
+        #expect(!viewModel.loginItemNeedsApproval)
+        #expect(viewModel.lastError == nil)
+    }
+
+    @Test func launchReregistersWhenRegistrationWasLost() {
+        for state in [LoginItemState.notRegistered, .notFound] {
+            let defaults = makeDefaults()
+            defaults.set(true, forKey: "launchAtLogin")
+            let loginItems = SpyLoginItems(state: state)
+
+            let viewModel = makeViewModel(
+                loginItems: loginItems,
+                defaults: defaults,
+                reconcilesLoginItem: true
+            )
+
+            #expect(loginItems.receivedValues == [true])
+            #expect(loginItems.state == .enabled)
+            #expect(viewModel.lastError == nil)
+        }
+    }
+
+    @Test func launchFlagsApprovalInsteadOfRegisteringWhenUserSwitchedItOff() {
+        let defaults = makeDefaults()
+        defaults.set(true, forKey: "launchAtLogin")
+        let loginItems = SpyLoginItems(state: .requiresApproval)
+
+        let viewModel = makeViewModel(
+            loginItems: loginItems,
+            defaults: defaults,
+            reconcilesLoginItem: true
+        )
+
+        #expect(loginItems.receivedValues.isEmpty)
+        #expect(viewModel.loginItemNeedsApproval)
+        #expect(viewModel.lastError == nil)
+    }
+
+    @Test func launchNeverRewritesTheRecordFromABuildDirectory() {
+        let defaults = makeDefaults()
+        defaults.set(true, forKey: "launchAtLogin")
+        let loginItems = SpyLoginItems(state: .enabled)
+        loginItems.isInstalledCopy = false
+
+        let viewModel = makeViewModel(
+            loginItems: loginItems,
+            defaults: defaults,
+            reconcilesLoginItem: true
+        )
+
+        // Registering here would repoint the login item at a bundle the next
+        // build deletes — the failure this whole reconciliation exists to fix.
+        #expect(loginItems.receivedValues.isEmpty)
+        #expect(viewModel.launchAtLogin)
+        #expect(viewModel.lastError == nil)
+    }
+
+    @Test func launchLeavesLoginItemAloneWhenIntentIsOff() {
+        let defaults = makeDefaults()
+        defaults.set(false, forKey: "launchAtLogin")
+        let loginItems = SpyLoginItems(state: .enabled)
+
+        let viewModel = makeViewModel(
+            loginItems: loginItems,
+            defaults: defaults,
+            reconcilesLoginItem: true
+        )
+
+        #expect(loginItems.receivedValues.isEmpty)
+        #expect(!viewModel.launchAtLogin)
+        #expect(!viewModel.loginItemNeedsApproval)
     }
 
     @Test func enablingLaunchAtLoginCallsService() {
@@ -230,12 +346,14 @@ struct ReleaseWatcherViewModelTests {
     @Test func failedLaunchAtLoginChangeRevertsAndRecordsError() {
         let loginItems = SpyLoginItems()
         loginItems.errorToThrow = TestError()
-        let viewModel = makeViewModel(loginItems: loginItems)
+        let defaults = makeDefaults()
+        let viewModel = makeViewModel(loginItems: loginItems, defaults: defaults)
 
         viewModel.launchAtLogin = true
 
         #expect(viewModel.launchAtLogin == false)
         #expect(loginItems.receivedValues == [true])
         #expect(viewModel.lastError == "test failure")
+        #expect(defaults.object(forKey: "launchAtLogin") == nil)
     }
 }
