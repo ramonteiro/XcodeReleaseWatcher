@@ -265,10 +265,7 @@ fi
 
 step "committing bump"
 git add "$PBXPROJ"
-git commit -q -m "chore: release v$NEW_MARKETING (build $NEW_BUILD)
-
-Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01KDe4xySbCiVrKPcgo2aYyk"
+git commit -q -m "chore: release v$NEW_MARKETING (build $NEW_BUILD)"
 TAG_NOTE=""
 if [[ -n "$VERSION" ]]; then
     git tag "v$NEW_MARKETING"
