@@ -244,7 +244,11 @@ Toggle Start at Login off and on from the menu to collapse them."
     fi
     BTM_URL="${BTM_RECORDS%%$'\t'*}"
     BTM_DISPOSITION="${BTM_RECORDS#*$'\t'}"
-    [[ "$BTM_URL" == "file://$INSTALLED/" ]] \
+    # sfltool has printed both `file:///Applications/X.app/` and, on newer
+    # macOS, a bare `/Applications/X.app` — compare the path, not the spelling.
+    BTM_PATH="${BTM_URL#file://}"
+    BTM_PATH="${BTM_PATH%/}"
+    [[ "$BTM_PATH" == "$INSTALLED" ]] \
         || die "Login item points at $BTM_URL, not $INSTALLED.
 Toggle Start at Login off and on from the menu to re-register it."
     # A record that is present but disabled or disallowed is exactly the
